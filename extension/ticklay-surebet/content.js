@@ -7,12 +7,24 @@
   const STORAGE_KEY = "tls_enabled";
   const MAX_LEGS = 3;
 
-  /** @type {{ enabled: boolean, legs: Leg[], totalStake: number, collapsed: boolean }} */
+  /**
+   * @typedef {object} BoardOpp
+   * @property {string} key
+   * @property {string} eventName
+   * @property {string} eventHref
+   * @property {number[]} backOdds
+   * @property {string[]} runners
+   * @property {number} implied
+   * @property {number} marginPct
+   */
+
+  /** @type {{ enabled: boolean, legs: Leg[], totalStake: number, collapsed: boolean, scan: BoardOpp[] }} */
   const state = {
     enabled: true,
     legs: [],
     totalStake: 100,
     collapsed: false,
+    scan: [],
   };
 
   /**
@@ -76,6 +88,77 @@
     const label = (btn.getAttribute("aria-label") || "").toLowerCase();
     if (label.startsWith("contra")) return "lay";
     return "back";
+  }
+
+  function rowEventMeta(row) {
+    const link = row.querySelector('a[href*="/evento/"]');
+    const eventHref = link?.getAttribute("href") || "";
+    const eventName =
+      link?.getAttribute("aria-label")?.replace(/^Ver mercados de\s+/i, "") ||
+      (link?.textContent || "").trim() ||
+      "Evento";
+    return { eventName, eventHref };
+  }
+
+  function runnersFromRow(row) {
+    return [...row.querySelectorAll(".outcome-name")].map((el) =>
+      (el.getAttribute("title") || el.textContent || "").trim(),
+    );
+  }
+
+  /** Varredura read-only: MATCH_ODDS back visíveis (1/X/2) na grade. */
+  function scanVisibleBoardArbs() {
+    /** @type {BoardOpp[]} */
+    const found = [];
+    const rows = document.querySelectorAll("article.match-row");
+
+    for (const row of rows) {
+      const backs = [...row.querySelectorAll(".match-odds button.board-price.back")];
+      if (backs.length < 2) continue;
+      const backOdds = backs.map((b) => parseOddFromButton(b)).filter((o) => o && o >= 1.01);
+      if (backOdds.length < 2) continue;
+
+      const implied = backOdds.reduce((s, o) => s + 1 / o, 0);
+      if (implied >= 1 - 1e-6) continue;
+
+      const { eventName, eventHref } = rowEventMeta(row);
+      const runners = runnersFromRow(row);
+      found.push({
+        key: eventHref || eventName,
+        eventName,
+        eventHref,
+        backOdds,
+        runners,
+        implied,
+        marginPct: (1 / implied - 1) * 100,
+      });
+    }
+
+    document.querySelectorAll("article.match-row.tls-arb-hit").forEach((el) => {
+      el.classList.remove("tls-arb-hit");
+    });
+    for (const opp of found) {
+      if (!opp.eventHref) continue;
+      const row = document.querySelector(`article.match-row a[href="${opp.eventHref}"]`)?.closest(
+        "article.match-row",
+      );
+      row?.classList.add("tls-arb-hit");
+    }
+
+    state.scan = found.sort((a, b) => b.marginPct - a.marginPct).slice(0, 12);
+  }
+
+  let scanScheduled = false;
+  function scheduleScan() {
+    if (scanScheduled) return;
+    scanScheduled = true;
+    requestAnimationFrame(() => {
+      scanScheduled = false;
+      if (state.enabled) {
+        scanVisibleBoardArbs();
+        if (root && !state.collapsed) render();
+      }
+    });
   }
 
   function findEventContext(btn) {
@@ -241,9 +324,21 @@
     const pct = profitPercent(state.legs);
     const hasLay = state.legs.some((l) => l.side === "lay");
 
-    let statusHtml = "";
+    const scanHtml =
+      state.scan.length > 0
+        ? `<div class="tls-scan-title">Oportunidades na grade (back 1/X/2)</div>${state.scan
+            .map(
+              (o) => `<div class="tls-opp" data-opp-key="${escapeHtml(o.key)}" title="Margem ${o.marginPct.toFixed(2)}%">
+            <strong>+${o.marginPct.toFixed(2)}%</strong> · ${escapeHtml(o.eventName)}<br/>
+            <span class="tls-muted">Back: ${o.backOdds.map((x) => x.toFixed(2)).join(" / ")} · soma impl. ${(o.implied * 100).toFixed(2)}%</span>
+          </div>`,
+            )
+            .join("")}`
+        : `<div class="tls-muted">Varredura: nenhuma arb back 1/X/2 na grade visível (soma 1/o &lt; 100%). Role a lista ou mude o filtro.</div>`;
+
+    let statusHtml = scanHtml;
     if (state.legs.length < 2) {
-      statusHtml = `<div class="tls-muted">Clique em até ${MAX_LEGS} cotações back/lay na grade para montar a operação.</div>`;
+      statusHtml += `<div class="tls-muted" style="margin-top:8px">Clique em até ${MAX_LEGS} cotações back/lay para montar stakes no boletim.</div>`;
     } else if (implied >= 1) {
       statusHtml = `<div class="tls-warn">Soma das probabilidades implícitas ≥ 100% (${(implied * 100).toFixed(2)}%) — não há arbitragem com estas odds.</div>`;
     } else if (pct != null) {
@@ -325,6 +420,16 @@
       render();
     });
 
+    el.querySelectorAll("[data-opp-key]").forEach((node) => {
+      node.addEventListener("click", () => {
+        const key = node.getAttribute("data-opp-key");
+        const opp = state.scan.find((o) => o.key === key);
+        if (!opp?.eventHref) return;
+        const link = document.querySelector(`a[href="${opp.eventHref}"]`);
+        link?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
     el.querySelector('[data-action="send"]')?.addEventListener("click", () => {
       if (!state.legs.length) return;
       const planned = state.legs.map((leg, i) => ({ leg, stake: stakes[i] || 0 }));
@@ -395,8 +500,20 @@
 
   document.addEventListener("click", onPriceClick, true);
 
+  const boardObserver = new MutationObserver(() => scheduleScan());
+  const observeBoard = () => {
+    const board = document.querySelector(".event-board, .exchange-book, main");
+    if (board) boardObserver.observe(board, { childList: true, subtree: true });
+    else boardObserver.observe(document.body, { childList: true, subtree: true });
+  };
+  observeBoard();
+  setInterval(() => {
+    if (state.enabled) scheduleScan();
+  }, 4000);
+
   chrome.storage.local.get({ [STORAGE_KEY]: true }, (data) => {
     state.enabled = data[STORAGE_KEY] !== false;
+    scanVisibleBoardArbs();
     render();
   });
 

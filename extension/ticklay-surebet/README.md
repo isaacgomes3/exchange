@@ -13,10 +13,11 @@ Extensão Chrome (Manifest V3) que replica o fluxo do **SureBetSlip** para a exc
 
 1. Acesse [ticklay.com](https://ticklay.com/?data=hoje) (grade da exchange).
 2. Clique no ícone da extensão e deixe **Painel ativo** marcado.
-3. Clique nas cotações **A favor** (back) ou **Contra** (lay) na lista de jogos — até **3 pernas**.
-4. Ajuste o **total a distribuir** no painel flutuante.
-5. Adicione cada seleção ao boletim Ticklay (clique na mesma cotação, se ainda não estiver no slip).
-6. Use **Enviar ao boletim** para preencher os stakes sugeridos nos inputs `.slip-stake`.
+3. O painel **varre a grade visível** e destaca jogos em que as três odds **back** (1/X/2) somam menos de 100% de probabilidade implícita (`1/o₁+1/o₂+1/o₃ < 1`). Isso é leitura do DOM — não aposta nem chama API.
+4. Clique nas cotações **A favor** (back) ou **Contra** (lay) para montar até **3 pernas** manualmente e calcular stakes.
+5. Ajuste o **total a distribuir** no painel flutuante.
+6. Adicione cada seleção ao boletim Ticklay (clique na mesma cotação, se ainda não estiver no slip).
+7. Use **Enviar ao boletim** para preencher os stakes sugeridos nos inputs `.slip-stake`.
 
 ## Limitações
 

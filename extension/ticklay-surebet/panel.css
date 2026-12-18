@@ -201,3 +201,35 @@
   color: #8b95a8;
   font-size: 12px;
 }
+
+.tls-scan-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9aa3b5;
+  margin: 10px 0 6px;
+}
+
+.tls-opp {
+  border: 1px solid #15803d;
+  background: #0f1f16;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tls-opp:hover {
+  background: #132819;
+}
+
+.tls-opp strong {
+  color: #86efac;
+}
+
+article.match-row.tls-arb-hit {
+  box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.55);
+  border-radius: 8px;
+}
