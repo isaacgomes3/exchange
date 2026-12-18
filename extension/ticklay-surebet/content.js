@@ -304,16 +304,13 @@
       render();
     });
 
-    const totalInput = el.querySelector("#tls-total");
-    const onTotal = (e) => {
+    el.querySelector("#tls-total")?.addEventListener("change", (e) => {
       const v = parseFloat(e.target.value);
       if (Number.isFinite(v) && v > 0) {
         state.totalStake = v;
         render();
       }
-    };
-    totalInput?.addEventListener("change", onTotal);
-    totalInput?.addEventListener("input", onTotal);
+    });
 
     el.querySelectorAll("[data-remove]").forEach((btn) => {
       btn.addEventListener("click", () => {
